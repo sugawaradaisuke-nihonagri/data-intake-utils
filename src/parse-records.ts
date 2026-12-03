@@ -1,10 +1,12 @@
+/** Reads comma-separated records, ignoring an optional BOM at the start of the file. */
 export function parseCsvLines(text: string): string[][] {
   const lines: string[][] = [];
   let currentLine: string[] = [];
   let currentField = '';
   let inQuotes = false;
 
-  for (let i = 0; i < text.length; i++) {
+  let recordStart = text.startsWith('\uFEFF') ? 1 : 0;
+  for (let i = recordStart; i < text.length; i++) {
     const char = text[i];
     const nextChar = text[i + 1];
 
@@ -23,26 +25,21 @@ export function parseCsvLines(text: string): string[][] {
       } else if (char === ',') {
         currentLine.push(currentField);
         currentField = '';
-      } else if (char === '\r' && nextChar === '\n') {
+      } else if (char === '\r' || char === '\n') {
         currentLine.push(currentField);
         currentField = '';
         lines.push(currentLine);
         currentLine = [];
-        i++; // skip \n
-      } else if (char === '\n') {
-        currentLine.push(currentField);
-        currentField = '';
-        lines.push(currentLine);
-        currentLine = [];
+        if (char === '\r' && nextChar === '\n') i++;
+        recordStart = i + 1;
       } else {
         currentField += char;
       }
     }
   }
 
-  // 最後のフィールド・行
-  currentLine.push(currentField);
-  if (currentLine.some(c => c.trim() !== '')) {
+  if (recordStart < text.length) {
+    currentLine.push(currentField);
     lines.push(currentLine);
   }
 
