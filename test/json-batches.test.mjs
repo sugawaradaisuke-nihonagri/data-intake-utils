@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildJsonBatches } from '../src/json-batches.ts';
+import { buildJsonBatches, iterateJsonBatches } from '../src/json-batches.ts';
 
 test('includes both brackets and commas and accepts an exact UTF-8 fit', () => {
   assert.deepEqual(buildJsonBatches(['a', 'b', 'c'], 9), ['["a","b"]', '["c"]']);
@@ -29,4 +29,60 @@ test('serializes each input only once even when it starts a new batch', () => {
   const item = { get label() { accesses++; return 'blue'; } };
   assert.deepEqual(buildJsonBatches([item, item], 18), ['[{"label":"blue"}]', '[{"label":"blue"}]']);
   assert.equal(accesses, 2);
+});
+
+test('yields an exact byte fit without asking for the next input', () => {
+  const pulls = [];
+  function* records() {
+    for (const label of ['葉', 'x', 'y']) {
+      pulls.push(label);
+      yield label;
+    }
+  }
+
+  const batches = iterateJsonBatches(records(), 7);
+  assert.deepEqual(pulls, []);
+  assert.deepEqual(batches.next(), { value: '["葉"]', done: false });
+  assert.deepEqual(pulls, ['葉']);
+  assert.deepEqual(Array.from(batches), ['["x"]', '["y"]']);
+});
+
+test('reads at most one extra record to find a boundary and closes on early exit', () => {
+  const pulled = [];
+  let closed = false;
+  function* records() {
+    try {
+      for (const number of [10, 20, 30]) {
+        pulled.push(number);
+        yield number;
+      }
+    } finally {
+      closed = true;
+    }
+  }
+
+  for (const batch of iterateJsonBatches(records(), 6)) {
+    assert.equal(batch, '[10]');
+    break;
+  }
+  assert.deepEqual(pulled, [10, 20]);
+  assert.equal(closed, true);
+});
+
+test('reports a late bad item at its original index and closes the input', () => {
+  let closed = false;
+  function* records() {
+    try {
+      yield '葉';
+      yield '🍋';
+    } finally {
+      closed = true;
+    }
+  }
+
+  const batches = iterateJsonBatches(records(), 7);
+  assert.equal(batches.next().value, '["葉"]');
+  assert.throws(() => batches.next(), /index 1 needs 8 bytes/);
+  assert.equal(closed, true);
+  assert.throws(() => buildJsonBatches(['葉', '🍋'], 7), /index 1 needs 8 bytes/);
 });
