@@ -11,15 +11,19 @@ export class CsvSyntaxError extends SyntaxError {
 /**
  * Reads comma-separated records, ignoring an optional initial BOM.
  * With strict quoting, malformed quotes throw with the one-based record number.
+ * Set stripInitialBom to false when the input is a fragment of a larger file.
  */
-export function parseCsvLines(text: string, { strict = false }: { strict?: boolean } = {}): string[][] {
+export function parseCsvLines(
+  text: string,
+  { strict = false, stripInitialBom = true }: { strict?: boolean; stripInitialBom?: boolean } = {},
+): string[][] {
   const lines: string[][] = [];
   let currentLine: string[] = [];
   let currentField = '';
   let inQuotes = false;
   let closedQuote = false;
 
-  let recordStart = text.startsWith('\uFEFF') ? 1 : 0;
+  let recordStart = stripInitialBom && text.startsWith('\uFEFF') ? 1 : 0;
   for (let i = recordStart; i < text.length; i++) {
     const char = text[i];
     const nextChar = text[i + 1];
