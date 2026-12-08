@@ -70,4 +70,11 @@ console.log(restored[0]); // ['0', '明るい緑']
 
 架空の1,000行で計測すると、JSONは75,887バイトから19,008バイトになりました。`node --test test/pack-text-rows.test.mjs` で容量と復元結果を確認できます。数値はHTTP圧縮前のJSONサイズです。
 
-Node.js 24以降で `node --test test/*.mjs` を実行できます。CSVの引用符・改行、件数と長さの境界、日付をまたぐcron式、Promiseの失敗をテストします。
+## 動作確認
+
+Node.js 24以降で次のコマンドを実行します。GitHub Actionsでも同じ型チェックとテストを実行します。
+
+```sh
+npx --yes --package=typescript@5.9.3 tsc --project tsconfig.json
+node --test test/*.mjs
+```
