@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { getEventListeners } from 'node:events';
 import test from 'node:test';
 import { mapConcurrent } from '../src/map-concurrent.ts';
 
@@ -52,4 +53,60 @@ test('supports synchronous values, empty inputs and limits larger than the input
   for (const invalid of [0, -1, 1.5, Infinity, NaN]) {
     await assert.rejects(mapConcurrent([], invalid, () => 0), RangeError);
   }
+});
+
+test('a pre-aborted signal starts no calls, even with empty input', async () => {
+  const reason = new Error('sample cancelled before start');
+  const signal = AbortSignal.abort(reason);
+  for (const items of [[1, 2], []]) {
+    await assert.rejects(mapConcurrent(items, 2, () => assert.fail(), { signal }),
+      error => error === reason);
+  }
+  assert.deepEqual(getEventListeners(signal, 'abort'), []);
+});
+
+test('abort stops the queue and drains both in-flight callbacks', async () => {
+  const controller = new AbortController();
+  const reason = new Error('sample batch cancelled');
+  const started = [];
+  const gates = Array.from({ length: 2 }, () => Promise.withResolvers());
+  const result = mapConcurrent([0, 1, 2, 3], 2, index => {
+    started.push(index);
+    return gates[index].promise;
+  }, { signal: controller.signal });
+
+  let settled = false;
+  const rejection = assert.rejects(result, error => {
+    settled = true;
+    return error === reason;
+  });
+  controller.abort(reason);
+  gates[0].reject(new Error('sample callback failed after abort'));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(settled, false);
+  assert.deepEqual(started, [0, 1]);
+  gates[1].resolve(1);
+  await rejection;
+  assert.deepEqual(getEventListeners(controller.signal, 'abort'), []);
+});
+
+test('later abort preserves a callback error already observed', async () => {
+  const controller = new AbortController();
+  const failure = new Error('sample callback failed first');
+  const gate = Promise.withResolvers();
+  const result = mapConcurrent([0, 1], 2, index => {
+    if (index === 0) return gate.promise;
+    throw failure;
+  }, { signal: controller.signal });
+  const rejection = assert.rejects(result, error => error === failure);
+  controller.abort(new Error('abort came later'));
+  gate.resolve(0);
+  await rejection;
+  assert.deepEqual(getEventListeners(controller.signal, 'abort'), []);
+});
+
+test('successful work removes its abort listener', async () => {
+  const controller = new AbortController();
+  assert.deepEqual(await mapConcurrent([1], 2, num => num, { signal: controller.signal }), [1]);
+  assert.deepEqual(getEventListeners(controller.signal, 'abort'), []);
 });
