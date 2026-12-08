@@ -26,12 +26,48 @@ export type CsvImportIssue =
     column: string;
   };
 
-export type CsvImportRow = {
-  row: number;
-  values: Partial<Record<string, string | bigint | null>>;
+type CsvImportValue = string | bigint | null;
+type CsvImportDictionary = Partial<Record<string, CsvImportValue>>;
+
+type ValueOfKind<Kind extends CsvImportColumn['kind']> = Kind extends 'decimal' ? bigint : string;
+
+type ValueOfColumn<Column extends CsvImportColumn> = ValueOfKind<Column['kind']>
+  | ('required' extends keyof Column ? false extends Column['required'] ? null : never : never);
+
+type ValuesByName<Columns extends CsvImportColumn> = {
+  [Column in Columns as Column['name']]: ValueOfColumn<Column>;
 };
 
-export type CsvImportResult = { validRows: CsvImportRow[]; issues: CsvImportIssue[] };
+// A slot guarantees a key only if its name is exactly one string literal.
+type FixedName<Name extends string, AllNames = Name> = Name extends string
+  ? [AllNames] extends [Name] ? {} extends Record<Name, never> ? never : Name : never
+  : never;
+
+type RequiredKeys<Columns extends readonly CsvImportColumn[]> = {
+  [Index in keyof Columns]: Columns[Index] extends CsvImportColumn ? FixedName<Columns[Index]['name']> : never;
+}[number];
+
+type TupleValues<Columns extends readonly CsvImportColumn[], Values = ValuesByName<Columns[number]>> =
+  Partial<Values> & Pick<Values, Extract<RequiredKeys<Columns>, keyof Values>>;
+
+type ValuesForColumns<Columns extends readonly CsvImportColumn[]> = Columns extends readonly CsvImportColumn[]
+  ? number extends Columns['length'] ? CsvImportDictionary
+    : string extends Columns[number]['name'] ? CsvImportDictionary
+    : TupleValues<Columns>
+  : never;
+
+/** Fields are inferred from literal schemas. Dynamic schemas retain a partial dictionary. */
+export type CsvImportValues<Schema extends CsvImportSchema> = ValuesForColumns<Schema['columns']>;
+
+export type CsvImportRow<Values = CsvImportDictionary> = {
+  row: number;
+  values: Values;
+};
+
+export type CsvImportResult<Values = CsvImportDictionary> = {
+  validRows: CsvImportRow<Values>[];
+  issues: CsvImportIssue[];
+};
 
 function validateSchema(schema: CsvImportSchema): void {
   if (schema.columns.length === 0) throw new TypeError('Select at least one CSV column');
@@ -87,6 +123,10 @@ function findDuplicateIds(rows: readonly string[][], index: number | undefined):
  * CSV records including the header, even when a quoted field spans multiple lines.
  * Issues include schema column names and positions without including input values.
  */
+export function validateCsvImport<const Schema extends CsvImportSchema>(
+  csv: string,
+  schema: Schema,
+): CsvImportResult<CsvImportValues<Schema>>;
 export function validateCsvImport(csv: string, schema: CsvImportSchema): CsvImportResult {
   validateSchema(schema);
   let records: string[][];

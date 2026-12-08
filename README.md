@@ -39,6 +39,8 @@ console.log(issues.map(({ row, code }) => [row, code]));
 - `uniqueBy` は必須の文字列列を指定します。前後の空白を除いた文字列を大文字・小文字を区別して比較し、重複したIDを持つ行をすべて除外します。
 - 行番号は見出しを1とするCSVレコード番号です。引用符内の改行は同じレコードに含まれます。診断には行番号、理由コード、必要に応じて設定した列名や列数が入り、CSVのセル値は入りません。引用符の構文エラーや必須見出しの不足がある場合、`validRows` は空になります。
 
+TypeScriptでは、例のように列定義をそのまま渡すと、行が存在する場合に `values.item_id` は `string`、`values.unit_cost` は `bigint`、`values.note` は `string | null` と推論されます。変数に切り出す場合は `as const satisfies CsvImportSchema` で列名をリテラル型として保持できます。実行時に列を組み立てる場合はキーが不明なので、値は `string | bigint | null | undefined` になります。
+
 ## CSVを読み取って小分けにする
 
 ```ts
