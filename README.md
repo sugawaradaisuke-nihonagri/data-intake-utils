@@ -2,6 +2,45 @@
 
 CSVを読み取り、日本語を含む値を、リクエストに収まる単位へ分ける小さな部品集です。コード例とテストは架空のデータで実行できます。
 
+## CSV取り込みの事前検証
+
+`validateCsvImport` は、列ごとのルールに沿ってCSVを検証し、取り込める行と修正箇所を返します。たとえば備品台帳のデータに、同じ備品IDや無効な棚卸日が含まれていた場合を確認できます。
+
+```ts
+import { validateCsvImport } from './src/validate-csv-import.ts';
+
+const csv = [
+  'item_id,checked_on,unit_cost,note',
+  'A-01,2024/2/29,12.50,blue tile',
+  'A-02,2025/2/29,9.00,red tile',
+  'A-03,2025/3/1,3.125,green tile',
+  'A-03,2025/3/2,3.25,green tile',
+].join('\n');
+
+const { validRows, issues } = validateCsvImport(csv, {
+  columns: [
+    { name: 'item_id', kind: 'text' },
+    { name: 'checked_on', kind: 'date' },
+    { name: 'unit_cost', kind: 'decimal', scale: 2 },
+    { name: 'note', kind: 'text', required: false },
+  ],
+  uniqueBy: 'item_id',
+});
+
+console.log(validRows[0]?.values);
+// { item_id: 'A-01', checked_on: '2024-02-29', unit_cost: 1250n, note: 'blue tile' }
+console.log(issues.map(({ row, code }) => [row, code]));
+// [[3, 'invalid_date'], [4, 'invalid_decimal'], [4, 'duplicate_id'], [5, 'duplicate_id']]
+```
+
+- 見出しは完全一致で、列の順番は自由です。指定外の列を含められます。各データ行には見出しと同じ数のセルが必要です。
+- セルの前後の空白は取り除きます。列は既定で必須です。`required: false` の列は、見出しがない場合やセルが空の場合に `null` になります。
+- 日付は `YYYY-MM-DD` にそろえます。小数は指定桁の整数単位（`bigint`）で返ります。JSONで送る場合は文字列などに変換してください。
+- `uniqueBy` は必須の文字列列を指定します。前後の空白を除いた文字列を大文字・小文字を区別して比較し、重複したIDを持つ行をすべて除外します。
+- 行番号は見出しを1とするCSVレコード番号です。引用符内の改行は同じレコードに含まれます。診断には行番号、理由コード、必要に応じて設定した列名や列数が入り、CSVのセル値は入りません。引用符の構文エラーや必須見出しの不足がある場合、`validRows` は空になります。
+
+## CSVを読み取って小分けにする
+
 ```ts
 import { parseCsvLines } from './src/parse-records.ts';
 import { chunkIds } from './src/chunk-ids.ts';
