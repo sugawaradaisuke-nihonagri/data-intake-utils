@@ -4,6 +4,7 @@ import {
   type CsvImportIssue,
   type CsvImportRow,
   type CsvImportSchema,
+  type CsvImportValues,
 } from './validate-csv-import.ts';
 
 export type CsvSnapshotIssue = {
@@ -11,20 +12,30 @@ export type CsvSnapshotIssue = {
   issue: CsvImportIssue;
 };
 
-export type CsvImportPreview =
+// Distribute over possible layouts so a successful preview uses one layout
+// consistently for inserts, updates and removals across both snapshots.
+type SuccessfulPreview<Values> = Values extends unknown ? {
+  ok: true;
+  changes: RecordChanges<CsvImportRow<Values>>;
+  summary: { inserted: number; updated: number; removed: number };
+} : never;
+
+export type CsvImportPreview<Values = CsvImportRow['values']> =
   | { ok: false; issues: CsvSnapshotIssue[] }
-  | {
-    ok: true;
-    changes: RecordChanges<CsvImportRow>;
-    summary: { inserted: number; updated: number; removed: number };
-  };
+  | SuccessfulPreview<Values>;
 
 /**
  * Compares two full CSV snapshots by their required text ID column.
  * Both snapshots must pass validation in full before calculating any changes.
+ * A literal schema supplies the value types for every row in the preview.
  * Removals describe records absent from the new snapshot. Review them before
  * applying any changes. An intentional empty snapshot must retain its header.
  */
+export function previewCsvImport<const Schema extends CsvImportSchema & { readonly uniqueBy: string }>(
+  beforeCsv: string,
+  afterCsv: string,
+  schema: Schema,
+): CsvImportPreview<CsvImportValues<Schema>>;
 export function previewCsvImport(
   beforeCsv: string,
   afterCsv: string,
