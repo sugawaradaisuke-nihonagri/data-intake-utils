@@ -10,6 +10,10 @@ export class NdjsonLineLimitError extends RangeError {
   }
 }
 
+export type NdjsonOptions = { maxLineBytes?: number };
+
+export type NdjsonRecord = { line: number; value: unknown };
+
 /**
  * Reads one JSON value per line from a UTF-8 byte stream. Records are yielded
  * as they arrive; only the current line is buffered between chunks. Accepts
@@ -20,10 +24,26 @@ export class NdjsonLineLimitError extends RangeError {
  *
  * @example for await (const value of parseNdjson(byteChunks)) { consume(value); }
  */
-export async function* parseNdjson(
+export function parseNdjson(
   chunks: Iterable<Uint8Array> | AsyncIterable<Uint8Array>,
-  { maxLineBytes }: { maxLineBytes?: number } = {},
+  options?: NdjsonOptions,
 ): AsyncGenerator<unknown> {
+  return parseNdjsonLines(chunks, value => value, options);
+}
+
+/** Yields values with their one-based physical line numbers, counting blank lines. */
+export function parseNdjsonRecords(
+  chunks: Iterable<Uint8Array> | AsyncIterable<Uint8Array>,
+  options?: NdjsonOptions,
+): AsyncGenerator<NdjsonRecord, void> {
+  return parseNdjsonLines(chunks, (value, line) => ({ line, value }), options);
+}
+
+async function* parseNdjsonLines<T>(
+  chunks: Iterable<Uint8Array> | AsyncIterable<Uint8Array>,
+  select: (value: unknown, line: number) => T,
+  { maxLineBytes }: NdjsonOptions = {},
+): AsyncGenerator<Awaited<T>, void> {
   if (maxLineBytes !== undefined && (!Number.isSafeInteger(maxLineBytes) || maxLineBytes < 1)) {
     throw new RangeError('maxLineBytes must be a positive safe integer');
   }
@@ -76,12 +96,12 @@ export async function* parseNdjson(
       }
       decode(chunk.subarray(start, end), 'newline');
       const value = finishLine();
-      if (value !== undefined) yield value;
+      if (value !== undefined) yield select(value, lineNumber);
       lineNumber++;
       start = end + 1;
     }
   }
   decode(new Uint8Array(), 'eof');
   const last = finishLine();
-  if (last !== undefined) yield last;
+  if (last !== undefined) yield select(last, lineNumber);
 }
