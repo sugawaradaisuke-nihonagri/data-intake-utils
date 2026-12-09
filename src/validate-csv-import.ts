@@ -69,7 +69,8 @@ export type CsvImportResult<Values = CsvImportDictionary> = {
   issues: CsvImportIssue[];
 };
 
-function validateSchema(schema: CsvImportSchema): void {
+/** Throws when the schema is inconsistent, independently of any CSV data. */
+export function assertCsvImportSchema(schema: CsvImportSchema): void {
   if (schema.columns.length === 0) throw new TypeError('Select at least one CSV column');
   const names = new Set<string>();
   for (const column of schema.columns) {
@@ -128,7 +129,7 @@ export function validateCsvImport<const Schema extends CsvImportSchema>(
   schema: Schema,
 ): CsvImportResult<CsvImportValues<Schema>>;
 export function validateCsvImport(csv: string, schema: CsvImportSchema): CsvImportResult {
-  validateSchema(schema);
+  assertCsvImportSchema(schema);
   let records: string[][];
   try {
     records = parseCsvLines(csv, { strict: true });
