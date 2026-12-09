@@ -1,3 +1,8 @@
+declare const calendarDateBrand: unique symbol;
+
+/** A validated Gregorian date in canonical YYYY-MM-DD form. */
+export type CalendarDate = string & { readonly [calendarDateBrand]: true };
+
 /**
  * Normalizes YYYY-MM-DD or YYYY/M/D text to a Gregorian date in years 0001–9999.
  * Slash-separated months and days may be zero-padded. Invalid input returns null.
@@ -5,7 +10,7 @@
  *
  * @example parseCalendarDate('2024/2/29') // '2024-02-29'
  */
-export function parseCalendarDate(value: unknown): string | null {
+export function parseCalendarDate(value: unknown): CalendarDate | null {
   if (typeof value !== 'string') return null;
   const parts = /^(\d{4})([-/])(\d{1,2})\2(\d{1,2})$/.exec(value);
   if (!parts) return null;
@@ -24,5 +29,14 @@ export function parseCalendarDate(value: unknown): string | null {
   const monthLengths = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
   if (day < 1 || day > monthLengths[month - 1]!) return null;
 
-  return `${yearText}-${monthText.padStart(2, '0')}-${dayText.padStart(2, '0')}`;
+  return `${yearText}-${monthText.padStart(2, '0')}-${dayText.padStart(2, '0')}` as CalendarDate;
+}
+
+/**
+ * Compares two validated dates in calendar order. The fixed-width year, month
+ * and day allow an ordinal string comparison without creating timestamps.
+ */
+export function compareCalendarDates(left: CalendarDate, right: CalendarDate): -1 | 0 | 1 {
+  if (left < right) return -1;
+  return left > right ? 1 : 0;
 }
